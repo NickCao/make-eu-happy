@@ -1,11 +1,12 @@
 [project]
 name = "make-eu-happy"
 version = "0.1.0"
-description = "OpenAI-compatible reverse proxy that watermarks generated images and videos with VideoSeal."
+description = "OpenAI-compatible reverse proxy that watermarks generated images, videos, and audio."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
 dependencies = [
+    "audioseal==0.2.1",
     "av>=14",
     "fastapi>=0.115",
     "httpx>=0.28",

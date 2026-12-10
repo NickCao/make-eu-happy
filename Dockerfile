@@ -7,6 +7,7 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 ENV PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    NO_TORCH_COMPILE=1 \
     MEH_CACHE_DIR=/data
 
 RUN apt-get update \

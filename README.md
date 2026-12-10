@@ -1,13 +1,16 @@
 # make-eu-happy
 
-A transparent OpenAI-compatible reverse proxy that watermarks generated images
-and videos before returning them. It forwards each request to one upstream base
-URL with the caller's own `Authorization`, `api-key`, and organization headers
-passed through untouched, so the gateway never needs an API key.
+A transparent OpenAI-compatible reverse proxy that watermarks generated images,
+videos, and speech before returning them. It forwards each request to one
+upstream base URL with the caller's own `Authorization`, `api-key`, and
+organization headers passed through untouched, so the gateway never needs an
+API key.
 
 [VideoSeal](https://github.com/facebookresearch/videoseal) provides a 256-bit
-invisible watermark. The payload is the SHA-256 of `MEH_VIDEOSEAL_MESSAGE`
-(default `make-eu-happy`).
+invisible image/video watermark, and
+[AudioSeal](https://github.com/facebookresearch/audioseal) provides a 16-bit
+speech watermark. Payloads are derived from `MEH_VIDEOSEAL_MESSAGE` and
+`MEH_AUDIOSEAL_MESSAGE` (both default to `make-eu-happy`).
 
 ## What it does
 
@@ -20,7 +23,9 @@ invisible watermark. The payload is the SHA-256 of `MEH_VIDEOSEAL_MESSAGE`
 - Watermarks images returned by `/v1/images/generations`,
   `/v1/images/edits`, and `/v1/images/variations`.
 - Watermarks the MP4 returned by `GET /v1/videos/{id}/content`.
-- Streams everything else through unchanged, including `/v1/audio/speech`.
+- Watermarks `/v1/audio/speech` in MP3, Opus/Ogg, AAC, FLAC, WAV, and raw PCM,
+  preserving the requested format and sample rate.
+- Streams everything else through unchanged.
 
 If a provider returns URL-only images, the gateway fetches, watermarks, and
 inlines them as `b64_json`.
@@ -36,7 +41,8 @@ uv sync
 uv run make-eu-happy
 ```
 
-The first watermarked request downloads the 218 MB VideoSeal checkpoint.
+The first image/video watermark downloads the 218 MB VideoSeal checkpoint; the
+first speech watermark downloads the 56 MB AudioSeal generator.
 
 For another provider:
 
@@ -73,7 +79,18 @@ curl http://localhost:4000/v1/videos/<video_id>/content \
   --output watermarked.mp4
 ```
 
-Watermarked responses carry `X-Make-EU-Happy-Watermark: videoseal-256`.
+Speech works the same way and stays in the requested format:
+
+```bash
+curl http://localhost:4000/v1/audio/speech \
+  -H "Authorization: Bearer $OPENAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"gpt-4o-mini-tts","voice":"alloy","input":"Hello","response_format":"mp3"}' \
+  --output watermarked.mp3
+```
+
+Watermarked responses carry `X-Make-EU-Happy-Watermark: videoseal-256` for
+images/videos or `audioseal-16` for speech.
 
 ## Docker
 
@@ -93,8 +110,9 @@ podman run --rm -p 4000:4000 \
   make-eu-happy
 ```
 
-The first watermarked request downloads the 218 MB VideoSeal 1.0 checkpoint.
-The named volume keeps it across container restarts. Pass `--gpus all` and set
+The first image/video request downloads the 218 MB VideoSeal 1.0 checkpoint,
+and the first speech request downloads the 56 MB AudioSeal generator. The named
+volume keeps both across container restarts. Pass `--gpus all` and set
 `MEH_DEVICE=cuda` for GPU inference.
 
 On SELinux hosts, prefer the named volume above. If you bind-mount a host
@@ -111,6 +129,10 @@ directory instead, add `:Z` to the mount (or `--security-opt label=disable`).
 | `MEH_VIDEOSEAL_MESSAGE` | `make-eu-happy` | Label hashed into the payload |
 | `MEH_VIDEOSEAL_CHECKPOINT_PATH` | unset | Use an existing local checkpoint |
 | `MEH_VIDEOSEAL_CHECKPOINT_URL` | Meta CDN URL | Checkpoint download URL |
+| `MEH_AUDIOSEAL_MESSAGE` | `make-eu-happy` | Label hashed into the 16-bit payload |
+| `MEH_AUDIOSEAL_MODEL` | `audioseal_wm_16bits` | AudioSeal model card name |
+| `MEH_AUDIOSEAL_GENERATOR_PATH` | unset | Use an existing local generator |
+| `MEH_AUDIO_PCM_SAMPLE_RATE` | `24000` | Sample rate of raw PCM responses |
 | `MEH_DEVICE` | `cpu` | `cpu`, `cuda`, or `auto` |
 | `MEH_CACHE_DIR` | `~/.cache/make-eu-happy` | Checkpoint cache |
 | `MEH_FAIL_CLOSED` | `true` | Return 502 instead of unwatermarked media |
@@ -139,9 +161,10 @@ VideoSeal's metadata because inference does not need `decord`.
 
 ## Limitations
 
-- Audio is proxied without a watermark.
 - Only responses are modified. Prompts, uploads, and every other request byte
   are forwarded unchanged.
+- AudioSeal detection survives MP3/AAC/Opus re-encoding, but the exact 16-bit
+  payload can lose a few bits under heavy AAC compression.
 - Video processing buffers the full MP4 and is CPU-heavy. Use a GPU and a
   request timeout suitable for your media sizes in production.
 - An invisible watermark is not a full provenance record. Pair it with signed

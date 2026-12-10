@@ -34,6 +34,7 @@ class FakeWatermarker:
         self.fail = fail
         self.image_calls = 0
         self.video_calls = 0
+        self.audio_calls = 0
 
     def watermark_image(self, data: bytes) -> bytes:
         self.image_calls += 1
@@ -46,6 +47,12 @@ class FakeWatermarker:
         if self.fail:
             raise RuntimeError("boom")
         return b"\x00\x00\x00\x18ftypmp42watermarked-video"
+
+    def watermark_audio(self, data: bytes, content_type: str) -> bytes:
+        self.audio_calls += 1
+        if self.fail:
+            raise RuntimeError("boom")
+        return b"watermarked-audio"
 
 
 @pytest.mark.parametrize(
@@ -80,13 +87,16 @@ async def _request(
         return handler(request)
 
     app_settings = settings or Settings(upstream_base_url="https://upstream.test")
+    if processor is None:
+        fake = watermarker or FakeWatermarker()
+        processor = MediaProcessor(
+            watermarker=fake,
+            audio_watermarker=fake,
+            settings=app_settings,
+        )
     app = create_app(
         settings=app_settings,
-        processor=processor
-        or MediaProcessor(
-            watermarker=watermarker or FakeWatermarker(),
-            settings=app_settings,
-        ),
+        processor=processor,
         upstream_transport=httpx.MockTransport(recording_handler),
     )
     async with app.router.lifespan_context(app):
@@ -253,8 +263,12 @@ async def test_image_endpoint_with_unknown_media_is_fail_closed() -> None:
 
 
 @pytest.mark.asyncio
-async def test_audio_is_passed_through_untouched() -> None:
+async def test_audio_speech_is_watermarked_without_rewriting_request() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content) == {
+            "model": "gpt-4o-mini-tts",
+            "input": "hello",
+        }
         return httpx.Response(
             200,
             content=b"mp3-audio",
@@ -270,9 +284,11 @@ async def test_audio_is_passed_through_untouched() -> None:
         json={"model": "gpt-4o-mini-tts", "input": "hello"},
     )
 
-    assert response.content == b"mp3-audio"
+    assert response.content == b"watermarked-audio"
+    assert response.headers["x-make-eu-happy-watermark"] == "audioseal-16"
     assert watermarker.image_calls == 0
     assert watermarker.video_calls == 0
+    assert watermarker.audio_calls == 1
 
 
 @pytest.mark.asyncio
@@ -300,6 +316,27 @@ async def test_watermark_failure_is_fail_closed() -> None:
         "/v1/images/generations",
         watermarker=FakeWatermarker(fail=True),
         json={"model": "gpt-image-1", "prompt": "a fox"},
+    )
+
+    assert response.status_code == 502
+    assert response.json()["error"]["type"] == "watermark_error"
+
+
+@pytest.mark.asyncio
+async def test_audio_watermark_failure_is_fail_closed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"mp3-audio",
+            headers={"content-type": "audio/mpeg"},
+        )
+
+    response, _ = await _request(
+        handler,
+        "POST",
+        "/v1/audio/speech",
+        watermarker=FakeWatermarker(fail=True),
+        json={"model": "gpt-4o-mini-tts", "input": "hello"},
     )
 
     assert response.status_code == 502

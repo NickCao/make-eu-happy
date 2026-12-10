@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     device: str = "cpu"
     cache_dir: Path = _default_cache_dir()
 
+    audioseal_model: str = "audioseal_wm_16bits"
+    audioseal_generator_path: Path | None = None
+    audioseal_message: str = "make-eu-happy"
+    audio_pcm_sample_rate: int = 24000
+
     image_quality: int = 95
     video_crf: int = 23
     video_preset: str = "veryfast"
@@ -48,10 +53,15 @@ class Settings(BaseSettings):
     @property
     def videoseal_bits(self) -> list[int]:
         """Deterministic payload derived from the configured label."""
-        return self.message_bits(256)
+        return self.payload_bits(self.videoseal_message, 256)
 
-    def message_bits(self, nbits: int) -> list[int]:
-        digest = hashlib.sha256(self.videoseal_message.encode("utf-8")).digest()
+    @property
+    def audioseal_bits(self) -> list[int]:
+        return self.payload_bits(self.audioseal_message, 16)
+
+    @staticmethod
+    def payload_bits(message: str, nbits: int) -> list[int]:
+        digest = hashlib.sha256(message.encode("utf-8")).digest()
         bits = [(byte >> (7 - bit)) & 1 for byte in digest for bit in range(8)]
         return (bits * ((nbits + 255) // 256))[:nbits]
 

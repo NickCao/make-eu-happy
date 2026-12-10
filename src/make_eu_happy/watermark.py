@@ -127,7 +127,10 @@ class VideoSealWatermarker:
 
         self._device = _resolve_device(self.settings.device)
         model.eval().to(self._device)
-        self._message = torch.tensor(self.settings.message_bits(nbits), dtype=torch.long)
+        self._message = torch.tensor(
+            self.settings.payload_bits(self.settings.videoseal_message, nbits),
+            dtype=torch.long,
+        )
         self._model = model
         logger.info(
             "Loaded %s on %s with %d-bit payload",

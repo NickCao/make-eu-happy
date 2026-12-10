@@ -45,6 +45,22 @@ wheels = [
 ]
 
 [[package]]
+name = "audioseal"
+version = "0.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "einops" },
+    { name = "numpy" },
+    { name = "omegaconf" },
+    { name = "torch", version = "2.4.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(platform_machine == 'aarch64' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or sys_platform == 'darwin'" },
+    { name = "torch", version = "2.4.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(platform_machine != 'aarch64' or platform_python_implementation != 'CPython') and sys_platform == 'linux' or sys_platform != 'darwin' and sys_platform != 'linux'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3c/fa/09cf455e2abb7698afe98f284aa268d15d55cc282db997b9b20ae174483a/audioseal-0.2.1.tar.gz", hash = "sha256:fe185c8474249d866a09c92b4788d828956c9407fd2664e2755c57dd72d8c1a9", size = 54468, upload-time = "2026-11-03T11:15:41.653Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/64/c1/4ac1f07b873a5c9dc9d08a81cb7ef42fc2b1f8cb0a2ba6492c71518c0778/audioseal-0.2.1-py3-none-any.whl", hash = "sha256:e51ee84850d5e2351346c52b1711373cdedb952676da91484fd0cff430236c25", size = 64976, upload-time = "2026-11-03T11:15:39.861Z" },
+]
+
+[[package]]
 name = "av"
 version = "19.0.2"
 source = { registry = "https://pypi.org/simple" }
@@ -280,6 +296,7 @@ name = "make-eu-happy"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "audioseal" },
     { name = "av" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -303,6 +320,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "audioseal", specifier = "==0.2.1" },
     { name = "av", specifier = ">=14" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },

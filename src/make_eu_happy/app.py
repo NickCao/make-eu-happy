@@ -41,6 +41,10 @@ def is_video_content_path(path: str) -> bool:
     return len(parts) >= 4 and parts[-3] == "videos" and parts[-1] == "content"
 
 
+def is_audio_path(path: str) -> bool:
+    return path.rstrip("/").endswith("/audio/speech")
+
+
 def upstream_path(base_url: str, request_path: str) -> str:
     """Avoid duplicating a base path such as /v1 or /api/v1."""
     base_path = urlsplit(base_url).path.rstrip("/")
@@ -137,8 +141,9 @@ def create_app(
 
         body = await request.body()
         image_request = is_image_path(request_path)
+        audio_request = is_audio_path(request_path)
         should_buffer = request.method in {"GET", "POST"} and (
-            image_request or is_video_content_path(request_path)
+            image_request or audio_request or is_video_content_path(request_path)
         )
         headers = _request_headers(request.headers, buffered=should_buffer)
 
@@ -196,6 +201,9 @@ def create_app(
                 if changed:
                     content = json.dumps(payload).encode()
                     response_headers["x-make-eu-happy-watermark"] = "videoseal-256"
+            elif audio_request:
+                content = await app_processor.process_audio_bytes(content, content_type)
+                response_headers["x-make-eu-happy-watermark"] = "audioseal-16"
             elif image_request or is_video_content_path(request_path):
                 content, kind = await app_processor.process_media_bytes(content, client)
                 if kind is not None:

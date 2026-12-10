@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 from starlette.concurrency import run_in_threadpool
 
+from .audio import AudioSealWatermarker, get_audio_watermarker
 from .settings import Settings, get_settings
 from .watermark import VideoSealWatermarker, get_watermarker, sniff_media
 
@@ -34,9 +35,11 @@ class MediaProcessor:
     def __init__(
         self,
         watermarker: VideoSealWatermarker | None = None,
+        audio_watermarker: AudioSealWatermarker | None = None,
         settings: Settings | None = None,
     ) -> None:
         self._watermarker = watermarker
+        self._audio_watermarker = audio_watermarker
         self.settings = settings or get_settings()
 
     @property
@@ -86,6 +89,17 @@ class MediaProcessor:
             return await self._run(self.watermarker.watermark_video, data), "video"
         return data, None
 
+    async def process_audio_bytes(self, data: bytes, content_type: str) -> bytes:
+        if len(data) > self.settings.max_media_bytes:
+            raise WatermarkError(
+                f"Media is {len(data)} bytes, over the {self.settings.max_media_bytes} byte limit"
+            )
+        return await self._run(
+            self.audio_watermarker.watermark_audio,
+            data,
+            content_type,
+        )
+
     async def _fetch_remote(self, client: httpx.AsyncClient, url: str) -> bytes:
         if not url.lower().startswith(("http://", "https://")):
             raise WatermarkError(f"Unsupported image URL: {url}")
@@ -117,3 +131,9 @@ class MediaProcessor:
         except Exception as exc:
             logger.exception("Watermarking failed")
             raise WatermarkError(str(exc)) from exc
+
+    @property
+    def audio_watermarker(self) -> AudioSealWatermarker:
+        if self._audio_watermarker is None:
+            self._audio_watermarker = get_audio_watermarker()
+        return self._audio_watermarker
